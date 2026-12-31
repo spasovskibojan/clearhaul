@@ -2,54 +2,58 @@ from django.conf import settings
 from django.core.cache import cache
 
 from .http import request_json
-from .trip_planner import timezone_at
 
-NORTH_AMERICA_BBOX = "-168,24,-52,72"
+COUNTRY_CODES = ("US", "CA", "MX")
+POPULATED_PLACE = "PPL"
+CANDIDATES = 50
 MAX_RESULTS = 6
 CACHE_SECONDS = 60 * 60 * 24
 
 
 def search_places(query):
-    """Cities first, because freight lanes are named by city. Digits mean an address or ZIP."""
+    """Cities in North America by name or ZIP code, names that start with the query first."""
     cache_key = f"geocode:{query.lower().encode().hex()}"
     places = cache.get(cache_key)
     if places is None:
-        has_digits = any(character.isdigit() for character in query)
-        features = [] if has_digits else _request_features(query, layer="city")
-        places = _unique_places(features or _request_features(query))
+        city_name = query.split(",")[0].lower()
+        cities = [result for result in _request_results(query) if _is_city(result)]
+        cities.sort(
+            key=lambda city: (
+                not city["name"].lower().startswith(city_name),
+                -(city.get("population") or 0),
+            )
+        )
+        places = _unique_places(cities)[:MAX_RESULTS]
         cache.set(cache_key, places, CACHE_SECONDS)
     return places
 
 
-def _request_features(query, layer=None):
-    params = {"q": query, "limit": MAX_RESULTS, "lang": "en", "bbox": NORTH_AMERICA_BBOX}
-    if layer:
-        params["layer"] = layer
-    _, data = request_json("address search", "GET", f"{settings.PHOTON_URL}/api/", params=params)
-    return data["features"]
+def _request_results(query):
+    params = {"name": query, "count": CANDIDATES, "language": "en"}
+    _, data = request_json(
+        "place search", "GET", f"{settings.GEOCODING_URL}/v1/search", params=params
+    )
+    return data.get("results", [])
 
 
-def _unique_places(features):
+def _is_city(result):
+    is_populated = result.get("feature_code", "").startswith(POPULATED_PLACE)
+    return is_populated and result.get("country_code") in COUNTRY_CODES
+
+
+def _unique_places(cities):
     place_by_label = {}
-    for feature in features:
-        place = _to_place(feature)
+    for city in cities:
+        place = _to_place(city)
         place_by_label.setdefault(place["label"], place)
     return list(place_by_label.values())
 
 
-def _to_place(feature):
-    properties = feature["properties"]
-    lng, lat = feature["geometry"]["coordinates"]
-    street = " ".join(properties[key] for key in ("housenumber", "street") if key in properties)
-    parts = [
-        properties.get("name"),
-        street,
-        properties.get("city"),
-        properties.get("state") or properties.get("country"),
-    ]
+def _to_place(city):
+    region = city.get("admin1") or city["country_code"]
     return {
-        "label": ", ".join(dict.fromkeys(part for part in parts if part)),
-        "lat": round(lat, 5),
-        "lng": round(lng, 5),
-        "timezone": timezone_at((lat, lng)),
+        "label": f"{city['name']}, {region}",
+        "lat": round(city["latitude"], 5),
+        "lng": round(city["longitude"], 5),
+        "timezone": city["timezone"],
     }

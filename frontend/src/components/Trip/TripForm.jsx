@@ -59,14 +59,14 @@ export default function TripForm({ loading, fieldErrors, onPlanTrip }) {
     <Form onSubmit={handleSubmit} noValidate className="trip-form">
       <PlaceInput
         label="Origin"
-        placeholder="City, address or ZIP"
+        placeholder="City or ZIP"
         place={form.origin}
         error={errorFor("origin")}
         onSelect={handleOriginSelect}
       />
       <PlaceInput
         label="Destination"
-        placeholder="City, address or ZIP"
+        placeholder="City or ZIP"
         place={form.destination}
         error={errorFor("destination")}
         onSelect={(destination) => setField("destination", destination)}
