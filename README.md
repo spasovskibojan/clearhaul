@@ -2,6 +2,8 @@
 
 Weather-aware truck routing. Enter a lane, a departure time and a load. ClearHaul compares three routes, checks the forecast at the time the truck reaches each checkpoint, and recommends the safest route that does not waste time.
 
+**Live app:** https://clearhaul-routing.onrender.com (free plan, so the first request can take about a minute)
+
 ![Three routes with checkpoints, risk levels and the weather heatmap](docs/screenshot.png)
 
 **Stack:** Django REST Framework, React, Leaflet, Bootstrap. No database and no API keys.
@@ -85,10 +87,4 @@ flowchart LR
 
 ## Deploy
 
-`render.yaml` describes both services for Render. After the first deploy set:
-
-| Service | Variable | Value |
-|---|---|---|
-| `clearhaul-api` | `DJANGO_ALLOWED_HOSTS` | API host, without `https://` |
-| `clearhaul-api` | `CORS_ALLOWED_ORIGINS` | Web URL, with `https://` |
-| `clearhaul-web` | `VITE_API_BASE_URL` | API URL ending in `/api` |
+`render.yaml` describes both services for Render. If you deploy a copy, change the service names and the three URLs in it.
