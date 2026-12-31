@@ -80,7 +80,7 @@ flowchart LR
 
 ## Limits
 
-- All data comes from free public servers. Place search covers cities and ZIP codes, not street addresses. Open-Meteo allows about 600 locations a minute, 5,000 an hour and 10,000 a day per IP. When it is busy, the app says so and retries once if the wait is short.
+- All data comes from free public servers. Place search covers cities and ZIP codes, not street addresses. Open-Meteo allows about 600 locations a minute, 5,000 an hour and 10,000 a day per IP. On Render that IP is shared with other apps, so when the server is refused, the browser fetches the forecasts from its own IP and the server still calculates the risk. If both are refused, the app says so.
 - Departure can be up to 9 days ahead, because of the forecast range.
 - Traffic, road closures and hours already driven before the trip are not included.
 - With more users I would host Valhalla for truck routing on every trip, move the cache to Redis and use a paid weather plan.

@@ -23,6 +23,14 @@ class ServiceBusyError(ExternalServiceError):
         self.retry_after = retry_after
 
 
+class WeatherBusyError(ServiceBusyError):
+    """Carries the refused requests, so the browser can send them from its own IP address."""
+
+    def __init__(self, retry_after, weather_requests):
+        super().__init__("weather", retry_after)
+        self.weather_requests = weather_requests
+
+
 class NoRouteError(APIException):
     status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
     default_detail = "No truck route found between these locations."
@@ -47,4 +55,6 @@ def custom_exception_handler(exc, context):
     data = {"error": str(exc.detail)}
     if isinstance(exc, ServiceBusyError):
         data["retry_after"] = exc.retry_after
+    if isinstance(exc, WeatherBusyError):
+        data["weather_requests"] = exc.weather_requests
     return Response(data, status=response.status_code)

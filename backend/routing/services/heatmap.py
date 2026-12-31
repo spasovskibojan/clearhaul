@@ -13,12 +13,15 @@ MAX_CELLS = 120
 GRID_STEPS_DEGREES = (0.125, 0.2, 0.25, 0.4, 0.5, 0.75, 1.0, 1.5, 2.0)
 
 
-def build_heatmap(points, departure, load_lb):
+def build_heatmap(points, departure, load_lb, browser_forecasts=None):
     """Weather on a grid around the routes for every hour from 0 to 48 after departure."""
     step, cells, visibility = _corridor_grid(points)
     moments = [departure + timedelta(hours=hour) for hour in range(FORECAST_HOURS + 1)]
     forecasts = fetch_forecasts(
-        [(row * step, col * step) for row, col in cells], moments[0], moments[-1]
+        [(row * step, col * step) for row, col in cells],
+        moments[0],
+        moments[-1],
+        browser_forecasts=browser_forecasts,
     )
     weather_by_cell = [[forecast.at(moment) for moment in moments] for forecast in forecasts]
     layers = {

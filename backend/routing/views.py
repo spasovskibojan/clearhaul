@@ -41,6 +41,7 @@ class TripPlanView(APIView):
                 load_lb=trip["load_weight"],
                 interval_miles=trip["interval"],
                 include_rests=trip["include_rests"],
+                browser_forecasts=trip.get("forecasts"),
             )
         )
 
@@ -55,4 +56,11 @@ class HeatmapView(APIView):
         serializer = HeatmapSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        return Response(build_heatmap(data["points"], data["departure"], data["load_weight"]))
+        return Response(
+            build_heatmap(
+                data["points"],
+                data["departure"],
+                data["load_weight"],
+                browser_forecasts=data.get("forecasts"),
+            )
+        )

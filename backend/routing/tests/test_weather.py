@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from django.core.cache import cache
 
-from routing.exceptions import ExternalServiceError
+from routing.exceptions import ExternalServiceError, ServiceBusyError, WeatherBusyError
 from routing.services import weather
 from routing.services.weather import HOURLY_FIELDS, Forecast, fetch_forecasts
 
@@ -55,3 +55,35 @@ def test_missing_forecast_hours_are_an_error_not_low_risk(monkeypatch):
     monkeypatch.setattr(weather, "request_json", lambda *args, **kwargs: (200, result))
     with pytest.raises(ExternalServiceError):
         fetch_forecasts([(41, -87)], START, START)
+
+
+@pytest.fixture
+def busy_weather_service(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise ServiceBusyError("weather", 40_000)
+
+    monkeypatch.setattr(weather, "request_json", refuse)
+
+
+def test_refused_requests_are_handed_to_the_browser(busy_weather_service):
+    with pytest.raises(WeatherBusyError) as error:
+        fetch_forecasts([(41, -87), (39, -104)], START, START)
+    [request] = error.value.weather_requests
+    assert request["data"]["latitude"] == "41,39"
+    assert request["data"]["longitude"] == "-87,-104"
+
+
+def test_browser_forecasts_are_used_but_not_shared(busy_weather_service):
+    browser_forecasts = {"41,-87": hourly(rain=[0.3] * HOURS_IN_WINDOW)}
+    [forecast] = fetch_forecasts([(41, -87)], START, START, browser_forecasts)
+    assert forecast.at(START).rain == 0.3
+    with pytest.raises(WeatherBusyError):
+        fetch_forecasts([(41, -87)], START, START)
+
+
+@pytest.mark.parametrize(
+    "rain", [[0.3], [None] * HOURS_IN_WINDOW, ["0.3"] * HOURS_IN_WINDOW, "0.3"]
+)
+def test_incomplete_browser_forecasts_are_ignored(busy_weather_service, rain):
+    with pytest.raises(WeatherBusyError):
+        fetch_forecasts([(41, -87)], START, START, {"41,-87": hourly(rain=rain)})

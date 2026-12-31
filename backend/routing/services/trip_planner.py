@@ -72,7 +72,15 @@ class RoutePlan:
         return round(self.schedule.elapsed_seconds(self.path.driving_seconds) / 60)
 
 
-def plan_trip(origin, destination, departure, load_lb, interval_miles, include_rests):
+def plan_trip(
+    origin,
+    destination,
+    departure,
+    load_lb,
+    interval_miles,
+    include_rests,
+    browser_forecasts=None,
+):
     paths, routing_profile = generate_route_options(origin, destination, load_lb)
     longest_option_miles = max(path.distance_miles for path in paths)
     routes = []
@@ -80,7 +88,7 @@ def plan_trip(origin, destination, departure, load_lb, interval_miles, include_r
         schedule = DrivingSchedule(path.driving_seconds, include_rests)
         checkpoints = _place_checkpoints(path, schedule, departure, interval_miles)
         routes.append(RoutePlan(name, path, schedule, checkpoints, longest_option_miles))
-    _add_weather(routes, departure, load_lb)
+    _add_weather(routes, departure, load_lb, browser_forecasts)
     ranked = rank_routes(routes)
     return {
         "departure": departure,
@@ -113,12 +121,13 @@ def _place_checkpoints(path, schedule, departure, interval_miles):
     return checkpoints
 
 
-def _add_weather(routes, departure, load_lb):
+def _add_weather(routes, departure, load_lb, browser_forecasts):
     checkpoints = [checkpoint for route in routes for checkpoint in route.checkpoints]
     forecasts = fetch_forecasts(
         [checkpoint.point for checkpoint in checkpoints],
         start=departure,
         end=max(checkpoint.eta for checkpoint in checkpoints),
+        browser_forecasts=browser_forecasts,
     )
     for checkpoint, forecast in zip(checkpoints, forecasts):
         checkpoint.weather = forecast.at(checkpoint.eta)

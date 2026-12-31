@@ -33,7 +33,7 @@ def fake_routes(origin, destination, load_lb):
     return [builder.build()], "truck"
 
 
-def fake_forecasts(points, start, end):
+def fake_forecasts(points, start, end, browser_forecasts=None):
     hours = int((end - start) / timedelta(hours=1)) + 3
     first_hour = start.replace(minute=0, second=0, microsecond=0)
     return [

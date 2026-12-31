@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from django.conf import settings
 from django.core.cache import cache
 
-from routing.exceptions import ExternalServiceError
+from routing.exceptions import ExternalServiceError, ServiceBusyError, WeatherBusyError
 from routing.geo import interpolate
 from routing.risk import Weather
 
@@ -56,11 +56,14 @@ class Forecast:
         )
 
 
-def fetch_forecasts(points, start, end):
+def fetch_forecasts(points, start, end, browser_forecasts=None):
     """One hourly forecast per point, in the same order, covering start to end.
 
     The free API counts locations, not hours. Whole days are fetched, so a new departure
     hour, load or checkpoint interval on the same lane is mostly served from the cache.
+
+    `browser_forecasts` holds what the browser fetched after a WeatherBusyError. It is used
+    for this request only, because cached values are shared with other users.
     """
     first_hour = start.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     last_hour = max(first_hour + MIN_WINDOW, end + timedelta(hours=2))
@@ -72,16 +75,26 @@ def fetch_forecasts(points, start, end):
         for location in locations
     }
     hourly_by_key = cache.get_many(key_by_location.values())
+    if browser_forecasts:
+        hours = int((last_hour - first_hour) / timedelta(hours=1)) + 1
+        for location, key in key_by_location.items():
+            hourly = browser_forecasts.get(f"{location[0]},{location[1]}")
+            if key not in hourly_by_key and _is_complete(hourly, hours):
+                hourly_by_key[key] = hourly
     missing = [location for location, key in key_by_location.items() if key not in hourly_by_key]
     batches = [missing[i : i + BATCH_SIZE] for i in range(0, len(missing), BATCH_SIZE)]
+    requests = [_build_request(batch, first_hour, last_hour) for batch in batches]
 
-    with ThreadPoolExecutor(PARALLEL_REQUESTS) as executor:
-        results = executor.map(lambda batch: _request_hourly(batch, first_hour, last_hour), batches)
-        fetched = {
-            key_by_location[location]: hourly
-            for batch, result in zip(batches, results)
-            for location, hourly in zip(batch, result)
-        }
+    try:
+        with ThreadPoolExecutor(PARALLEL_REQUESTS) as executor:
+            results = list(executor.map(_request_hourly, requests))
+    except ServiceBusyError as error:
+        raise WeatherBusyError(error.retry_after, requests) from error
+    fetched = {
+        key_by_location[location]: hourly
+        for batch, result in zip(batches, results)
+        for location, hourly in zip(batch, result)
+    }
     cache.set_many(fetched)
     hourly_by_key.update(fetched)
 
@@ -90,12 +103,19 @@ def fetch_forecasts(points, start, end):
     ]
 
 
-def _request_hourly(locations, first_hour, last_hour):
-    _, data = request_json(
-        "weather",
-        "POST",
-        f"{settings.OPEN_METEO_URL}/v1/forecast",
-        data={
+def _is_complete(hourly, hours):
+    return isinstance(hourly, dict) and all(
+        isinstance(hourly.get(name), list)
+        and len(hourly[name]) == hours
+        and all(isinstance(value, int | float) for value in hourly[name])
+        for name in HOURLY_FIELDS
+    )
+
+
+def _build_request(locations, first_hour, last_hour):
+    return {
+        "url": f"{settings.OPEN_METEO_URL}/v1/forecast",
+        "data": {
             "latitude": ",".join(str(lat) for lat, _ in locations),
             "longitude": ",".join(str(lng) for _, lng in locations),
             "hourly": ",".join(HOURLY_FIELDS),
@@ -106,7 +126,11 @@ def _request_hourly(locations, first_hour, last_hour):
             "start_hour": f"{first_hour:%Y-%m-%dT%H:%M}",
             "end_hour": f"{last_hour:%Y-%m-%dT%H:%M}",
         },
-    )
+    }
+
+
+def _request_hourly(request):
+    _, data = request_json("weather", "POST", request["url"], data=request["data"])
     results = data if isinstance(data, list) else [data]
     hourly = [{name: result["hourly"][name] for name in HOURLY_FIELDS} for result in results]
     if any(None in values for point in hourly for values in point.values()):

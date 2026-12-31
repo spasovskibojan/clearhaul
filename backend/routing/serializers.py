@@ -46,6 +46,7 @@ class TripSerializer(serializers.Serializer):
     load_weight = LoadWeightField()
     interval = serializers.ChoiceField(choices=INTERVAL_CHOICES)
     include_rests = serializers.BooleanField(default=True)
+    forecasts = serializers.DictField(required=False)
 
     def validate(self, attrs):
         if haversine_miles(attrs["origin"], attrs["destination"]) < MIN_TRIP_MILES:
@@ -74,3 +75,4 @@ class HeatmapSerializer(serializers.Serializer):
     )
     departure = serializers.DateTimeField()
     load_weight = LoadWeightField()
+    forecasts = serializers.DictField(required=False)
