@@ -2,7 +2,7 @@
 
 Weather-aware truck routing. Enter a lane, a departure time and a load. ClearHaul compares three routes, checks the forecast at the time the truck reaches each checkpoint, and recommends the safest route that does not waste time.
 
-**Live app:** https://clearhaul-routing.onrender.com (free plan, so the first request can take about a minute)
+**Live app:** https://clearhaul-routing.onrender.com (free plan, so the first request can take a few seconds)
 
 ![Three routes with checkpoints, risk levels and the weather heatmap](docs/screenshot.png)
 
